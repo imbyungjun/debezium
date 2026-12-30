@@ -89,7 +89,7 @@ public class TransactionMonitor {
             // commit transaction
             if (transactionContext.isTransactionInProgress()) {
                 LOGGER.trace("Transaction was in progress, executing implicit transaction commit");
-                endTransaction(partition, offset, eventMetadataProvider.getEventTimestamp(source, offset, key, value));
+                endTransactionIfNeeded(partition, offset, eventMetadataProvider.getEventTimestamp(source, offset, key, value));
                 transactionContext.endTransaction();
             }
             return;
@@ -97,12 +97,15 @@ public class TransactionMonitor {
 
         if (!transactionContext.isTransactionInProgress()) {
             transactionContext.beginTransaction(transactionInfo);
-            beginTransaction(partition, offset, eventMetadataProvider.getEventTimestamp(source, offset, key, value));
+            beginTransactionIfNeeded(partition, offset, eventMetadataProvider.getEventTimestamp(source, offset, key, value));
         }
         else if (!transactionContext.getTransactionId().equals(txId)) {
-            endTransaction(partition, offset, eventMetadataProvider.getEventTimestamp(source, offset, key, value));
+            endTransactionIfNeeded(partition, offset, eventMetadataProvider.getEventTimestamp(source, offset, key, value));
             transactionContext.endTransaction();
             transactionContext.beginTransaction(transactionInfo);
+            beginTransactionIfNeeded(partition, offset, eventMetadataProvider.getEventTimestamp(source, offset, key, value));
+        }
+        if (isBeginDeferred(transactionContext)) {
             beginTransaction(partition, offset, eventMetadataProvider.getEventTimestamp(source, offset, key, value));
         }
         transactionEvent(offset, source, value);
@@ -113,7 +116,7 @@ public class TransactionMonitor {
             return;
         }
         if (offset.getTransactionContext().isTransactionInProgress()) {
-            endTransaction(partition, offset, timestamp);
+            endTransactionIfNeeded(partition, offset, timestamp);
         }
         offset.getTransactionContext().endTransaction();
     }
@@ -130,7 +133,7 @@ public class TransactionMonitor {
             return;
         }
         transactionContext.beginTransaction(transactionInfo);
-        beginTransaction(partition, offset, timestamp);
+        beginTransactionIfNeeded(partition, offset, timestamp);
     }
 
     protected Struct prepareTxKey(OffsetContext offsetContext) {
@@ -161,6 +164,28 @@ public class TransactionMonitor {
         }
         final Struct txStruct = prepareTxStruct(offsetContext, dataCollectionEventOrder, value);
         value.put(Envelope.FieldName.TRANSACTION, txStruct);
+    }
+
+    /**
+     * With empty transaction metadata skipped, BEGIN is emitted together with the first event of the transaction,
+     * so a transaction has emitted its BEGIN exactly when it has counted events, also when restored from offsets.
+     */
+    private boolean isBeginDeferred(TransactionContext transactionContext) {
+        return connectorConfig.shouldSkipEmptyTransactionMetadata() && transactionContext.getTotalEventCount() == 0;
+    }
+
+    private void beginTransactionIfNeeded(Partition partition, OffsetContext offsetContext, Instant timestamp) throws InterruptedException {
+        if (!connectorConfig.shouldSkipEmptyTransactionMetadata()) {
+            beginTransaction(partition, offsetContext, timestamp);
+        }
+    }
+
+    private void endTransactionIfNeeded(Partition partition, OffsetContext offsetContext, Instant timestamp) throws InterruptedException {
+        if (isBeginDeferred(offsetContext.getTransactionContext())) {
+            LOGGER.trace("Transaction {} without captured events is skipped", offsetContext.getTransactionContext().getTransactionId());
+            return;
+        }
+        endTransaction(partition, offsetContext, timestamp);
     }
 
     private void beginTransaction(Partition partition, OffsetContext offsetContext, Instant timestamp) throws InterruptedException {

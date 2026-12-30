@@ -827,6 +827,16 @@ public abstract class CommonConnectorConfig {
             .withDescription("Enables transaction metadata extraction together with event counting")
             .withDefault(Boolean.FALSE);
 
+    public static final Field SKIP_EMPTY_TRANSACTION_METADATA = Field.create("transaction.metadata.skip.empty")
+            .withDisplayName("Skip transaction metadata of transactions without captured changes")
+            .withType(Type.BOOLEAN)
+            .withGroup(Field.createGroupEntry(Field.Group.CONNECTOR_ADVANCED))
+            .withWidth(Width.SHORT)
+            .withImportance(Importance.LOW)
+            .withDescription("When transaction metadata is provided, emits the BEGIN event of a transaction right before its first captured change "
+                    + "and omits both the BEGIN and END events of transactions without captured changes")
+            .withDefault(Boolean.FALSE);
+
     public static final Field TRANSACTION_METADATA_FACTORY = Field.create("transaction.metadata.factory")
             .withDisplayName("Factory class to create transaction context & transaction struct maker classes")
             .withType(Type.CLASS)
@@ -1583,7 +1593,7 @@ public abstract class CommonConnectorConfig {
             .group(Field.Group.CONNECTOR, TOPIC_PREFIX, TOPIC_NAMING_STRATEGY, TOMBSTONES_ON_DELETE, BINARY_HANDLING_MODE, SCHEMA_NAME_ADJUSTMENT_MODE,
                     FIELD_NAME_ADJUSTMENT_MODE,
                     EVENT_CONVERTING_FAILURE_HANDLING_MODE)
-            .group(Field.Group.CONNECTOR_ADVANCED, PROVIDE_TRANSACTION_METADATA, CUSTOM_CONVERTERS, CUSTOM_POST_PROCESSORS,
+            .group(Field.Group.CONNECTOR_ADVANCED, PROVIDE_TRANSACTION_METADATA, SKIP_EMPTY_TRANSACTION_METADATA, CUSTOM_CONVERTERS, CUSTOM_POST_PROCESSORS,
                     INCREMENTAL_SNAPSHOT_CHUNK_SIZE, INCREMENTAL_SNAPSHOT_ALLOW_SCHEMA_CHANGES,
                     SIGNAL_DATA_COLLECTION, SIGNAL_DATA_COLLECTION_VALIDATION_ENABLED, SIGNAL_ENABLED_CHANNELS, NOTIFICATION_ENABLED_CHANNELS,
                     SinkNotificationChannel.NOTIFICATION_TOPIC, HttpNotificationChannel.NOTIFICATION_URL, HttpNotificationChannel.NOTIFICATION_TIMEOUT_MS,
@@ -1631,6 +1641,7 @@ public abstract class CommonConnectorConfig {
     private final SourceInfoStructMaker<? extends AbstractSourceInfo> sourceInfoStructMaker;
     private final TransactionMetadataFactory transactionMetadataFactory;
     private final boolean shouldProvideTransactionMetadata;
+    private final boolean shouldSkipEmptyTransactionMetadata;
     private final EventProcessingFailureHandlingMode eventProcessingFailureHandlingMode;
     private final BinaryHandlingMode binaryHandlingMode;
     private final SchemaNameAdjustmentMode schemaNameAdjustmentMode;
@@ -1696,6 +1707,7 @@ public abstract class CommonConnectorConfig {
         this.sourceInfoStructMaker = getSourceInfoStructMaker(Version.V2);
         this.transactionMetadataFactory = getTransactionMetadataFactory(TRANSACTION_METADATA_FACTORY);
         this.shouldProvideTransactionMetadata = config.getBoolean(PROVIDE_TRANSACTION_METADATA);
+        this.shouldSkipEmptyTransactionMetadata = config.getBoolean(SKIP_EMPTY_TRANSACTION_METADATA);
         this.eventProcessingFailureHandlingMode = EventProcessingFailureHandlingMode.parse(config.getString(EVENT_PROCESSING_FAILURE_HANDLING_MODE));
         this.binaryHandlingMode = BinaryHandlingMode.parse(config.getString(BINARY_HANDLING_MODE));
         this.signalingDataCollections = getSignalingDataCollections(config);
@@ -1934,6 +1946,10 @@ public abstract class CommonConnectorConfig {
 
     public boolean shouldProvideTransactionMetadata() {
         return shouldProvideTransactionMetadata;
+    }
+
+    public boolean shouldSkipEmptyTransactionMetadata() {
+        return shouldSkipEmptyTransactionMetadata;
     }
 
     public boolean skipMessagesWithoutChange() {

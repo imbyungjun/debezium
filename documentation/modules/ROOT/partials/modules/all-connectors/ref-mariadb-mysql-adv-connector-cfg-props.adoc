@@ -543,6 +543,18 @@ For more information, see xref:{context}-transaction-metadata[Transaction metada
 
 
 
+[id="{context}-property-transaction-metadata-skip-empty"]
+xref:{context}-property-transaction-metadata-skip-empty[`transaction.metadata.skip.empty`]::
+
+Default value::: `false`
+
+Description:::
+Applies only when xref:{context}-property-provide-transaction-metadata[`provide.transaction.metadata`] is `true`.
+Specify `true` to omit the `BEGIN` and `END` events of transactions that contain no changes that the connector captures, for example, transactions that change only tables that are excluded from capture.
+When this option is enabled, the connector emits the `BEGIN` event of a transaction immediately before its first captured change event.
+
+
+
 [id="{context}-property-transaction-metadata-factory"]
 xref:{context}-property-transaction-metadata-factory[`transaction.metadata.factory`]::
 
